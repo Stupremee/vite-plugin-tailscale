@@ -77,13 +77,6 @@ export interface TailscaleOptions {
   enableArg?: string
 
   /**
-   * Also enable the plugin when this environment variable is set to `'true'`.
-   *
-   * @default 'TAILSCALE'
-   */
-  enableEnv?: string | false
-
-  /**
    * Environment variables to set once the Tailscale hostname is known.
    *
    * Each entry can be a string (treated as the env var name with `value: 'url'`)
@@ -105,18 +98,9 @@ interface TailscaleStatus {
 
 const PLUGIN_NAME = 'vite-plugin-tailscale'
 const DEFAULT_ENABLE_ARG = '--tailscale'
-const DEFAULT_ENABLE_ENV = 'TAILSCALE'
 
-function isEnabled(options: Required<Pick<TailscaleOptions, 'enableArg' | 'enableEnv'>>): boolean {
-  if (process.argv.includes(options.enableArg)) {
-    return true
-  }
-
-  if (options.enableEnv !== false && process.env[options.enableEnv] === 'true') {
-    return true
-  }
-
-  return false
+function isEnabled(enableArg: string): boolean {
+  return process.argv.includes(enableArg)
 }
 
 function stripTrailingDot(value: string): string {
@@ -276,7 +260,6 @@ export function tailscale(options: TailscaleOptions = {}): Plugin {
     mode: options.mode ?? 'serve',
     disabled: options.disabled ?? false,
     enableArg: options.enableArg ?? DEFAULT_ENABLE_ARG,
-    enableEnv: options.enableEnv ?? DEFAULT_ENABLE_ENV,
     env: options.env,
   }
 
@@ -290,7 +273,7 @@ export function tailscale(options: TailscaleOptions = {}): Plugin {
         return
       }
 
-      if (!isEnabled(resolvedOptions)) {
+      if (!isEnabled(resolvedOptions.enableArg)) {
         return
       }
 

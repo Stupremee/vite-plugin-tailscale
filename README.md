@@ -31,12 +31,6 @@ Start the dev server with the `--tailscale` flag:
 pnpm vite --tailscale
 ```
 
-Or set the `TAILSCALE` environment variable:
-
-```bash
-TAILSCALE=true pnpm vite
-```
-
 Your dev server is now reachable at `https://<your-machine>.<tailnet>.ts.net` from any device on your Tailnet.
 
 ## Options
@@ -83,24 +77,15 @@ tailscale({
   enableArg: '--tailscale',
 
   /**
-   * Environment variable that can also enable the plugin when set to `'true'`.
-   * Set to `false` to disable the env-var fallback.
+   * Environment variables to set once the Tailscale hostname is known.
+   *
+   * Each entry can be a string (env var name, defaults to the full URL)
+   * or an object with `name` and `value`.
+   *
+   * - `value: 'url'`: full URL, e.g. `https://my-machine.tailnet-abc.ts.net:771`
+   * - `value: 'host'`: hostname with optional port, e.g. `my-machine.tailnet-abc.ts.net:771`
    */
-  enableEnv: 'TAILSCALE',
-
-  /**
-   * Environment variable name to set to the full public URL, including `https://`
-   * and the configured `httpsPort` if any.
-   * Example value: `https://my-machine.tailnet-abc.ts.net:771`
-   */
-  urlEnv: undefined,
-
-  /**
-   * Environment variable name to set to the hostname (and `httpsPort` if any),
-   * without the `https://` scheme.
-   * Example value: `my-machine.tailnet-abc.ts.net:771`
-   */
-  hostEnv: undefined,
+  env: undefined,
 })
 ```
 
