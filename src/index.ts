@@ -3,6 +3,22 @@ import type { Plugin, ViteDevServer } from 'vite'
 
 export type TailscaleMode = 'serve' | 'funnel'
 
+export type TailscaleEnvValue = 'url' | 'host'
+
+export interface TailscaleEnvEntry {
+  /**
+   * Name of the environment variable to set.
+   */
+  name: string
+
+  /**
+   * What value to assign to the environment variable.
+   * - `'url'` (default): full URL with `https://` scheme.
+   * - `'host'`: hostname only, optionally with `httpsPort`.
+   */
+  value?: TailscaleEnvValue
+}
+
 export interface TailscaleOptions {
   /**
    * Tailscale hostname used in the printed URL.
@@ -66,6 +82,19 @@ export interface TailscaleOptions {
    * @default 'TAILSCALE'
    */
   enableEnv?: string | false
+
+  /**
+   * Environment variables to set once the Tailscale hostname is known.
+   *
+   * Each entry can be a string (treated as the env var name with `value: 'url'`)
+   * or an object with `name` and optional `value`.
+   *
+   * - `value: 'url'`: full URL, e.g. `https://my-machine.tailnet-abc.ts.net:771`
+   * - `value: 'host'`: hostname with optional port, e.g. `my-machine.tailnet-abc.ts.net:771`
+   *
+   * @default undefined
+   */
+  env?: (string | TailscaleEnvEntry)[]
 }
 
 interface TailscaleStatus {
@@ -211,9 +240,35 @@ function printUrl(
   logger.info(`[${PLUGIN_NAME}] ${mode} → https://${hostname}${portSuffix}${suffix}`)
 }
 
+function setEnvVariables(
+  hostname: string,
+  env: (string | TailscaleEnvEntry)[] | undefined,
+  httpsPort?: number
+): void {
+  if (!env) {
+    return
+  }
+
+  const portSuffix = httpsPort !== undefined ? `:${httpsPort}` : ''
+  const host = `${hostname}${portSuffix}`
+  const url = `https://${host}`
+
+  for (const entry of env) {
+    const { name, value } = typeof entry === 'string' ? { name: entry, value: 'url' as const } : entry
+
+    if (!name) {
+      continue
+    }
+
+    process.env[name] = value === 'host' ? host : url
+  }
+}
+
 export function tailscale(options: TailscaleOptions = {}): Plugin {
-  const resolvedOptions: Required<Omit<TailscaleOptions, 'hostname' | 'port' | 'httpsPort'>> &
-    Pick<TailscaleOptions, 'hostname' | 'port' | 'httpsPort'> = {
+  const resolvedOptions: Required<
+    Omit<TailscaleOptions, 'hostname' | 'port' | 'httpsPort' | 'env'>
+  > &
+    Pick<TailscaleOptions, 'hostname' | 'port' | 'httpsPort' | 'env'> = {
     hostname: options.hostname,
     autoDetectHostname: options.autoDetectHostname ?? true,
     port: options.port,
@@ -222,6 +277,7 @@ export function tailscale(options: TailscaleOptions = {}): Plugin {
     disabled: options.disabled ?? false,
     enableArg: options.enableArg ?? DEFAULT_ENABLE_ARG,
     enableEnv: options.enableEnv ?? DEFAULT_ENABLE_ENV,
+    env: options.env,
   }
 
   return {
@@ -262,6 +318,7 @@ export function tailscale(options: TailscaleOptions = {}): Plugin {
 
         if (hostname) {
           printUrl(resolvedOptions.mode, hostname, logger, resolvedOptions.httpsPort)
+          setEnvVariables(hostname, resolvedOptions.env, resolvedOptions.httpsPort)
         } else {
           logger.info(
             `[${PLUGIN_NAME}] ${resolvedOptions.mode} started on local port ${port}. Could not detect hostname for URL.`

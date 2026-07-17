@@ -87,6 +87,20 @@ tailscale({
    * Set to `false` to disable the env-var fallback.
    */
   enableEnv: 'TAILSCALE',
+
+  /**
+   * Environment variable name to set to the full public URL, including `https://`
+   * and the configured `httpsPort` if any.
+   * Example value: `https://my-machine.tailnet-abc.ts.net:771`
+   */
+  urlEnv: undefined,
+
+  /**
+   * Environment variable name to set to the hostname (and `httpsPort` if any),
+   * without the `https://` scheme.
+   * Example value: `my-machine.tailnet-abc.ts.net:771`
+   */
+  hostEnv: undefined,
 })
 ```
 
