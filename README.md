@@ -67,6 +67,12 @@ tailscale({
   port: undefined,
 
   /**
+   * Tailscale HTTPS server port. Mirrors the `--https <PORT>` CLI flag so the
+   * Tailnet URL becomes `https://<hostname>:<httpsPort>`.
+   */
+  httpsPort: undefined,
+
+  /**
    * Disable the plugin entirely.
    */
   disabled: false,

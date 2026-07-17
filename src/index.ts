@@ -29,6 +29,14 @@ export interface TailscaleOptions {
   port?: number
 
   /**
+   * Tailscale HTTPS server port. Mirrors the `--https <PORT>` CLI flag.
+   * When set, the Tailnet URL is printed as `https://<hostname>:<httpsPort>`.
+   *
+   * @default undefined
+   */
+  httpsPort?: number
+
+  /**
    * Exposure mode.
    * - `serve`: only reachable inside your Tailnet (default)
    * - `funnel`: reachable from the public internet (must be enabled explicitly)
@@ -126,10 +134,21 @@ function getServerPort(server: ViteDevServer, configuredPort?: number): number |
   return undefined
 }
 
-function runTailscale(mode: TailscaleMode, port: number, logger: ViteDevServer['config']['logger']): void {
+function runTailscale(
+  mode: TailscaleMode,
+  port: number,
+  logger: ViteDevServer['config']['logger'],
+  httpsPort?: number
+): void {
   const command = mode === 'funnel' ? 'tailscale funnel' : 'tailscale serve'
   const [cmd, ...baseArgs] = command.split(' ')
-  const args = [...baseArgs, '--bg', `http://localhost:${port}`]
+  const args = [...baseArgs]
+
+  if (httpsPort !== undefined) {
+    args.push('--https', String(httpsPort))
+  }
+
+  args.push('--bg', `http://localhost:${port}`)
 
   const child = spawn(cmd, args, {
     detached: false,
@@ -155,10 +174,20 @@ function runTailscale(mode: TailscaleMode, port: number, logger: ViteDevServer['
   })
 }
 
-function cleanupTailscale(mode: TailscaleMode, port: number): void {
+function cleanupTailscale(
+  mode: TailscaleMode,
+  port: number,
+  httpsPort?: number
+): void {
   const command = mode === 'funnel' ? 'tailscale funnel' : 'tailscale serve'
   const [cmd, ...baseArgs] = command.split(' ')
-  const args = [...baseArgs, `http://localhost:${port}`, 'off']
+  const args = [...baseArgs]
+
+  if (httpsPort !== undefined) {
+    args.push('--https', String(httpsPort))
+  }
+
+  args.push(`http://localhost:${port}`, 'off')
 
   try {
     spawnSync(cmd, args, {
@@ -171,17 +200,24 @@ function cleanupTailscale(mode: TailscaleMode, port: number): void {
   }
 }
 
-function printUrl(mode: TailscaleMode, hostname: string, logger: ViteDevServer['config']['logger']): void {
+function printUrl(
+  mode: TailscaleMode,
+  hostname: string,
+  logger: ViteDevServer['config']['logger'],
+  httpsPort?: number
+): void {
+  const portSuffix = httpsPort !== undefined ? `:${httpsPort}` : ''
   const suffix = mode === 'funnel' ? ' (public)' : ' (Tailnet only)'
-  logger.info(`[${PLUGIN_NAME}] ${mode} → https://${hostname}${suffix}`)
+  logger.info(`[${PLUGIN_NAME}] ${mode} → https://${hostname}${portSuffix}${suffix}`)
 }
 
 export function tailscale(options: TailscaleOptions = {}): Plugin {
-  const resolvedOptions: Required<Omit<TailscaleOptions, 'hostname' | 'port'>> &
-    Pick<TailscaleOptions, 'hostname' | 'port'> = {
+  const resolvedOptions: Required<Omit<TailscaleOptions, 'hostname' | 'port' | 'httpsPort'>> &
+    Pick<TailscaleOptions, 'hostname' | 'port' | 'httpsPort'> = {
     hostname: options.hostname,
     autoDetectHostname: options.autoDetectHostname ?? true,
     port: options.port,
+    httpsPort: options.httpsPort,
     mode: options.mode ?? 'serve',
     disabled: options.disabled ?? false,
     enableArg: options.enableArg ?? DEFAULT_ENABLE_ARG,
@@ -222,10 +258,10 @@ export function tailscale(options: TailscaleOptions = {}): Plugin {
           hostname = detectHostname()
         }
 
-        runTailscale(resolvedOptions.mode, port, logger)
+        runTailscale(resolvedOptions.mode, port, logger, resolvedOptions.httpsPort)
 
         if (hostname) {
-          printUrl(resolvedOptions.mode, hostname, logger)
+          printUrl(resolvedOptions.mode, hostname, logger, resolvedOptions.httpsPort)
         } else {
           logger.info(
             `[${PLUGIN_NAME}] ${resolvedOptions.mode} started on local port ${port}. Could not detect hostname for URL.`
@@ -233,7 +269,7 @@ export function tailscale(options: TailscaleOptions = {}): Plugin {
         }
 
         const cleanup = () => {
-          cleanupTailscale(resolvedOptions.mode, port)
+          cleanupTailscale(resolvedOptions.mode, port, resolvedOptions.httpsPort)
         }
 
         server.httpServer?.once('close', cleanup)
