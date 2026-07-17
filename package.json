@@ -1,6 +1,6 @@
 {
   "name": "vite-plugin-tailscale",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "A Vite plugin that exposes the dev server via Tailscale Serve or Funnel when --tailscale is passed",
   "keywords": [
     "vite",
