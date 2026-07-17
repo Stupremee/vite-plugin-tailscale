@@ -10,12 +10,16 @@
     "tailscale-funnel"
   ],
   "license": "MIT",
-  "author": "",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/stu/vite-plugin-tailscale.git"
+    "url": "git+https://github.com/Stupremee/vite-plugin-tailscale.git"
+  },
+  "homepage": "https://github.com/Stupremee/vite-plugin-tailscale#readme",
+  "bugs": {
+    "url": "https://github.com/Stupremee/vite-plugin-tailscale/issues"
   },
   "type": "module",
+  "sideEffects": false,
   "files": [
     "dist"
   ],
@@ -39,7 +43,13 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test test/index.test.js",
     "check": "pnpm run typecheck && pnpm run test",
-    "prepublishOnly": "pnpm run build"
+    "prepack": "pnpm run build",
+    "prepublishOnly": "pnpm run check"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "registry": "https://registry.npmjs.org/"
   },
   "peerDependencies": {
     "vite": "^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0"

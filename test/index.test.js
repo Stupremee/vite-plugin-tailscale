@@ -1,6 +1,6 @@
 import assert from 'node:assert'
 import { describe, it } from 'node:test'
-import tailscale, { tailscale as namedTailscale } from '../dist/index.js'
+import tailscale, { tailscale as namedTailscale } from '../src/index.ts'
 
 describe('vite-plugin-tailscale', () => {
   it('exports a default function', () => {

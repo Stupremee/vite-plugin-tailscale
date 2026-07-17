@@ -115,6 +115,12 @@ A warning is printed to remind you that the server is now public.
 - [Tailscale](https://tailscale.com) must be installed, running, and logged in.
 - Funnel mode requires Funnel to be enabled for your tailnet.
 
+## Publishing
+
+Maintainer setup and tag-based release instructions are documented in
+[PUBLISHING.md](./PUBLISHING.md). npm publication only runs for a pushed version tag whose
+name exactly matches the version in `package.json`.
+
 ## License
 
 MIT
