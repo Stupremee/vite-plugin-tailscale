@@ -49,7 +49,7 @@ jobs:
       - run: pnpm run build
 
       - name: Inspect package contents
-        run: pnpm pack --dry-run
+        run: pnpm pack --pack-destination "${RUNNER_TEMP}"
 
       - name: Publish to npm
         run: npm publish
