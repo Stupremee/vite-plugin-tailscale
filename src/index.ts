@@ -19,6 +19,31 @@ export interface TailscaleEnvEntry {
   value?: TailscaleEnvValue
 }
 
+export interface TailscaleHookContext {
+  /** Tailscale DNS hostname without the scheme or port. */
+  hostname: string
+
+  /** Hostname including the configured Tailscale HTTPS port, when present. */
+  host: string
+
+  /** Full HTTPS URL exposed by Tailscale. */
+  url: string
+
+  /** Active Tailscale exposure mode. */
+  mode: TailscaleMode
+
+  /** Local Vite port exposed through Tailscale. */
+  port: number
+
+  /** Configured Tailscale HTTPS port, when present. */
+  httpsPort?: number
+}
+
+export type TailscaleHook = (
+  hostname: string,
+  context: TailscaleHookContext
+) => void | Promise<void>
+
 export interface TailscaleOptions {
   /**
    * Tailscale hostname used in the printed URL.
@@ -88,6 +113,17 @@ export interface TailscaleOptions {
    * @default undefined
    */
   env?: (string | TailscaleEnvEntry)[]
+
+  /**
+   * Hooks to run after Tailscale exposure starts and the hostname is known.
+   *
+   * The hostname is passed as the first argument. The second argument also
+   * contains the full URL, ports, and active mode. Hook failures are logged
+   * without stopping the Vite dev server.
+   *
+   * @default undefined
+   */
+  hooks?: TailscaleHook | TailscaleHook[]
 }
 
 interface TailscaleStatus {
@@ -248,11 +284,32 @@ function setEnvVariables(
   }
 }
 
+async function runHooks(
+  hooks: TailscaleHook | TailscaleHook[] | undefined,
+  context: TailscaleHookContext,
+  logger: ViteDevServer['config']['logger']
+): Promise<void> {
+  if (!hooks) {
+    return
+  }
+
+  const hookList = Array.isArray(hooks) ? hooks : [hooks]
+
+  for (const hook of hookList) {
+    try {
+      await hook(context.hostname, context)
+    } catch (error) {
+      const hookError = error instanceof Error ? error : new Error(String(error))
+      logger.error(`[${PLUGIN_NAME}] Hook failed: ${hookError.message}`, { error: hookError })
+    }
+  }
+}
+
 export function tailscale(options: TailscaleOptions = {}): Plugin {
   const resolvedOptions: Required<
-    Omit<TailscaleOptions, 'hostname' | 'port' | 'httpsPort' | 'env'>
+    Omit<TailscaleOptions, 'hostname' | 'port' | 'httpsPort' | 'env' | 'hooks'>
   > &
-    Pick<TailscaleOptions, 'hostname' | 'port' | 'httpsPort' | 'env'> = {
+    Pick<TailscaleOptions, 'hostname' | 'port' | 'httpsPort' | 'env' | 'hooks'> = {
     hostname: options.hostname,
     autoDetectHostname: options.autoDetectHostname ?? true,
     port: options.port,
@@ -261,6 +318,7 @@ export function tailscale(options: TailscaleOptions = {}): Plugin {
     disabled: options.disabled ?? false,
     enableArg: options.enableArg ?? DEFAULT_ENABLE_ARG,
     env: options.env,
+    hooks: options.hooks,
   }
 
   return {
@@ -283,7 +341,7 @@ export function tailscale(options: TailscaleOptions = {}): Plugin {
         )
       }
 
-      const start = () => {
+      const start = async () => {
         const port = getServerPort(server, resolvedOptions.port)
 
         if (port === undefined) {
@@ -299,15 +357,6 @@ export function tailscale(options: TailscaleOptions = {}): Plugin {
 
         runTailscale(resolvedOptions.mode, port, logger, resolvedOptions.httpsPort)
 
-        if (hostname) {
-          printUrl(resolvedOptions.mode, hostname, logger, resolvedOptions.httpsPort)
-          setEnvVariables(hostname, resolvedOptions.env, resolvedOptions.httpsPort)
-        } else {
-          logger.info(
-            `[${PLUGIN_NAME}] ${resolvedOptions.mode} started on local port ${port}. Could not detect hostname for URL.`
-          )
-        }
-
         const cleanup = () => {
           cleanupTailscale(resolvedOptions.mode, port, resolvedOptions.httpsPort)
         }
@@ -316,12 +365,37 @@ export function tailscale(options: TailscaleOptions = {}): Plugin {
         process.once('exit', cleanup)
         process.once('SIGINT', cleanup)
         process.once('SIGTERM', cleanup)
+
+        if (hostname) {
+          printUrl(resolvedOptions.mode, hostname, logger, resolvedOptions.httpsPort)
+          setEnvVariables(hostname, resolvedOptions.env, resolvedOptions.httpsPort)
+          const portSuffix = resolvedOptions.httpsPort !== undefined
+            ? `:${resolvedOptions.httpsPort}`
+            : ''
+          const host = `${hostname}${portSuffix}`
+          await runHooks(
+            resolvedOptions.hooks,
+            {
+              hostname,
+              host,
+              url: `https://${host}`,
+              mode: resolvedOptions.mode,
+              port,
+              httpsPort: resolvedOptions.httpsPort,
+            },
+            logger
+          )
+        } else {
+          logger.info(
+            `[${PLUGIN_NAME}] ${resolvedOptions.mode} started on local port ${port}. Could not detect hostname for URL.`
+          )
+        }
       }
 
       if (server.httpServer?.listening) {
-        start()
+        void start()
       } else {
-        server.httpServer?.once('listening', start)
+        server.httpServer?.once('listening', () => void start())
       }
     },
   }

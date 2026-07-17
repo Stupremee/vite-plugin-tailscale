@@ -86,6 +86,47 @@ tailscale({
    * - `value: 'host'`: hostname with optional port, e.g. `my-machine.tailnet-abc.ts.net:771`
    */
   env: undefined,
+
+  /**
+   * Run one or more hooks after Tailscale starts and its hostname is known.
+   * Hooks may be async. Failures are logged without stopping the dev server.
+   */
+  hooks: undefined,
+})
+```
+
+### Hooks
+
+Hooks receive the Tailscale hostname and a context containing the full URL, local port,
+HTTPS port, and exposure mode. For example, you can update a Convex environment variable
+with the exposed app URL:
+
+```ts
+import { execFileSync } from 'node:child_process'
+import { defineConfig } from 'vite'
+import tailscale from 'vite-plugin-tailscale'
+
+export default defineConfig({
+  plugins: [
+    tailscale({
+      hooks: (_hostname, { url }) => {
+        execFileSync('pnpm', ['exec', 'convex', 'env', 'set', 'APP_URL', url], {
+          stdio: 'inherit',
+        })
+      },
+    }),
+  ],
+})
+```
+
+You can pass an array when multiple integrations need to run:
+
+```ts
+tailscale({
+  hooks: [
+    (hostname) => console.log(`Tailscale hostname: ${hostname}`),
+    async (_hostname, { url }) => updateExternalService(url),
+  ],
 })
 ```
 
